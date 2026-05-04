@@ -53,6 +53,7 @@ env $(grep -v '^#' .env | xargs) go run cmd/go-app-boilerplate/main.go
 ```
 
 The API will be available at `http://localhost:8080`
+API documentation will be available via `http://localhost:8080/docs`
 
 
 ## Testing
@@ -81,3 +82,6 @@ curl -s http://localhost:8080/status | jq
 
 * [Github sriniously / go-boilerplate](https://github.com/sriniously/go-boilerplate)
 * [Youtube - Build a Production-grade Boilerplate in Go from Scratch](https://youtu.be/E4CSP_KixPM?si=lomwyc7cmE7ADYeC)
+* [Github - stoplightio / elements](https://github.com/stoplightio/elements) || [Spotlight Elements demo - has example API specs](https://elements-demo.stoplight.io/)
+* [prism - Turn any OpenAPI2/3 and Postman Collection file into an API server with mocking, transformations and validations.](https://github.com/stoplightio/prism)
+* [OpenAPI 3.0 vs. OpenAPI 3.1: What’s Changed and Why It’s Important](https://document360.com/blog/openapi-3-0-vs-openapi-3-1/)

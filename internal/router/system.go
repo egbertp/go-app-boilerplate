@@ -11,5 +11,5 @@ func registerSystemRoutes(r *echo.Echo, h *handler.Handlers) {
 
 	r.Static("/static", "static")
 
-	// r.GET("/docs", h.OpenAPI.ServeOpenAPIUI)
+	r.GET("/docs", h.OpenAPI.ServeOpenAPIUI)
 }
