@@ -1,3 +1,5 @@
+// Package server owns the lifecycle of the underlying *http.Server and holds
+// the shared dependencies (config, logger) handlers need.
 package server
 
 import (
@@ -8,31 +10,25 @@ import (
 	"time"
 
 	"github.com/rs/zerolog"
+
 	"github.com/egbertp/go-app-boilerplate/internal/config"
-	loggerPkg "github.com/egbertp/go-app-boilerplate/internal/logger"
 )
 
 type Server struct {
-	Config        *config.Config
-	Logger        *zerolog.Logger
-	LoggerService *loggerPkg.LoggerService
-	httpServer    *http.Server
+	Config *config.Config
+	Logger *zerolog.Logger
+
+	httpServer *http.Server
 }
 
-func New(cfg *config.Config, logger *zerolog.Logger, loggerService *loggerPkg.LoggerService) (*Server, error) {
-
-	server := &Server{
-		Config:        cfg,
-		Logger:        logger,
-		LoggerService: loggerService,
+func New(cfg *config.Config, logger *zerolog.Logger) *Server {
+	return &Server{
+		Config: cfg,
+		Logger: logger,
 	}
-
-	// Start metrics collection
-	// Runtime metrics are automatically collected by New Relic Go agent
-
-	return server, nil
 }
 
+// SetupHTTPServer wires the given handler into a configured *http.Server.
 func (s *Server) SetupHTTPServer(handler http.Handler) {
 	s.httpServer = &http.Server{
 		Addr:         ":" + s.Config.Server.Port,
@@ -43,23 +39,29 @@ func (s *Server) SetupHTTPServer(handler http.Handler) {
 	}
 }
 
+// Start blocks serving requests until the server is shut down. It returns nil
+// on a clean shutdown.
 func (s *Server) Start() error {
 	if s.httpServer == nil {
-		return errors.New("HTTP server not initialized")
+		return errors.New("HTTP server not initialized; call SetupHTTPServer first")
 	}
 
 	s.Logger.Info().
 		Str("port", s.Config.Server.Port).
-		Str("env", s.Config.Primary.Env).
 		Msg("starting server")
 
-	return s.httpServer.ListenAndServe()
+	if err := s.httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	return nil
 }
 
 func (s *Server) Shutdown(ctx context.Context) error {
-	if err := s.httpServer.Shutdown(ctx); err != nil {
-		return fmt.Errorf("failed to shutdown HTTP server: %w", err)
+	if s.httpServer == nil {
+		return nil
 	}
-
+	if err := s.httpServer.Shutdown(ctx); err != nil {
+		return fmt.Errorf("shutdown HTTP server: %w", err)
+	}
 	return nil
 }
