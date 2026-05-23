@@ -1,38 +1,30 @@
 package handler
 
 import (
-	"fmt"
 	"net/http"
 	"os"
 
 	"github.com/egbertp/go-app-boilerplate/internal/server"
-
-	"github.com/labstack/echo/v4"
 )
 
 type OpenAPIHandler struct {
-	Handler
+	Base
 }
 
 func NewOpenAPIHandler(s *server.Server) *OpenAPIHandler {
-	return &OpenAPIHandler{
-		Handler: NewHandler(s),
-	}
+	return &OpenAPIHandler{Base: NewBase(s)}
 }
 
-func (h *OpenAPIHandler) ServeOpenAPIUI(c echo.Context) error {
-	templateBytes, err := os.ReadFile("static/stoplight-elements.html")
-	c.Response().Header().Set("Cache-Control", "no-cache")
+// ServeUI renders the Stoplight Elements documentation page. The page and the
+// OpenAPI specs it references are served from the static/ directory, so the
+// process must be run from the project root.
+func (h *OpenAPIHandler) ServeUI(w http.ResponseWriter, r *http.Request) {
+	page, err := os.ReadFile("static/stoplight-elements.html")
 	if err != nil {
-		return fmt.Errorf("failed to read OpenAPI UI template: %w", err)
+		WriteError(w, r, err)
+		return
 	}
-
-	templateString := string(templateBytes)
-
-	err = c.HTML(http.StatusOK, templateString)
-	if err != nil {
-		return fmt.Errorf("failed to write HTML response: %w", err)
-	}
-
-	return nil
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-cache")
+	_, _ = w.Write(page)
 }

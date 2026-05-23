@@ -1,156 +1,44 @@
+// Package logger builds the application's zerolog.Logger from config.
 package logger
 
 import (
-	"encoding/json"
-	"fmt"
 	"io"
 	"os"
-	// "time"
+	"time"
 
 	"github.com/rs/zerolog"
-	"github.com/rs/zerolog/pkgerrors"
+
 	"github.com/egbertp/go-app-boilerplate/internal/config"
 )
 
-// LoggerService manages New Relic integration and logger creation
-type LoggerService struct {
+// New returns the root logger. In "json" format it writes structured logs to
+// stdout (suitable for production log collectors); otherwise it uses a
+// human-friendly console writer.
+func New(cfg *config.Config) zerolog.Logger {
+	zerolog.TimeFieldFormat = time.RFC3339
 
+	var w io.Writer = os.Stdout
+	if cfg.Log.Format != "json" {
+		w = zerolog.ConsoleWriter{Out: os.Stdout, TimeFormat: "2006-01-02 15:04:05"}
+	}
+
+	return zerolog.New(w).
+		Level(parseLevel(cfg.Log.Level)).
+		With().
+		Timestamp().
+		Str("env", cfg.Env).
+		Logger()
 }
 
-// NewLoggerService creates a new logger service with New Relic integration
-func NewLoggerService(cfg *config.ObservabilityConfig) *LoggerService {
-	service := &LoggerService{}
-
-	return service
-}
-
-// Shutdown shuts down New Relic
-func (ls *LoggerService) Shutdown() {
-
-}
-
-
-// NewLoggerWithService creates a logger with full config and logger service
-func NewLoggerWithService(cfg *config.ObservabilityConfig, loggerService *LoggerService) zerolog.Logger {
-	var logLevel zerolog.Level
-	level := cfg.GetLogLevel()
-
+func parseLevel(level string) zerolog.Level {
 	switch level {
 	case "debug":
-		logLevel = zerolog.DebugLevel
-	case "info":
-		logLevel = zerolog.InfoLevel
+		return zerolog.DebugLevel
 	case "warn":
-		logLevel = zerolog.WarnLevel
+		return zerolog.WarnLevel
 	case "error":
-		logLevel = zerolog.ErrorLevel
+		return zerolog.ErrorLevel
 	default:
-		logLevel = zerolog.InfoLevel
-	}
-
-	// Don't set global level - let each logger have its own level
-	zerolog.TimeFieldFormat = "2006-01-02 15:04:05"
-	zerolog.ErrorStackMarshaler = pkgerrors.MarshalStack
-
-	var writer io.Writer
-
-	// Setup base writer
-	var baseWriter io.Writer
-	if cfg.IsProduction() && cfg.Logging.Format == "json" {
-		// In production, write to stdout
-		baseWriter = os.Stdout
-
-		writer = baseWriter
-	} else {
-		// Development mode - use console writer
-		consoleWriter := zerolog.ConsoleWriter{Out: os.Stdout, TimeFormat: "2006-01-02 15:04:05"}
-		writer = consoleWriter
-	}
-
-	// Note: New Relic log forwarding is now handled automatically by zerologWriter integration
-
-	logger := zerolog.New(writer).
-		Level(logLevel).
-		With().
-		Timestamp().
-		Str("service", cfg.ServiceName).
-		Str("environment", cfg.Environment).
-		Logger()
-
-	// Include stack traces for errors in development
-	if !cfg.IsProduction() {
-		logger = logger.With().Stack().Logger()
-	}
-
-	return logger
-}
-
-// WithTraceContext adds New Relic transaction context to logger
-func WithTraceContext(logger zerolog.Logger) zerolog.Logger {
-
-	return logger
-
-	// return logger.With().
-	// 	Str("trace.id", metadata.TraceID).
-	// 	Str("span.id", metadata.SpanID).
-	// 	Logger()
-}
-
-// // WithTraceContext adds New Relic transaction context to logger
-// func WithTraceContext(logger zerolog.Logger) zerolog.Logger
-// 	return logger.With().
-// 		Str("trace.id", metadata.TraceID).
-// 		Str("span.id", metadata.SpanID).
-// 		Logger()
-// }
-
-// NewPgxLogger creates a database logger
-func NewPgxLogger(level zerolog.Level) zerolog.Logger {
-	writer := zerolog.ConsoleWriter{
-		Out:        os.Stdout,
-		TimeFormat: "2006-01-02 15:04:05",
-		FormatFieldValue: func(i any) string {
-			switch v := i.(type) {
-			case string:
-				// Clean and format SQL for better readability
-				if len(v) > 200 {
-					// Truncate very long SQL statements
-					return v[:200] + "..."
-				}
-				return v
-			case []byte:
-				var obj interface{}
-				if err := json.Unmarshal(v, &obj); err == nil {
-					pretty, _ := json.MarshalIndent(obj, "", "    ")
-					return "\n" + string(pretty)
-				}
-				return string(v)
-			default:
-				return fmt.Sprintf("%v", v)
-			}
-		},
-	}
-
-	return zerolog.New(writer).
-		Level(level).
-		With().
-		Timestamp().
-		Str("component", "database").
-		Logger()
-}
-
-// GetPgxTraceLogLevel converts zerolog level to pgx tracelog level
-func GetPgxTraceLogLevel(level zerolog.Level) int {
-	switch level {
-	case zerolog.DebugLevel:
-		return 6 // tracelog.LogLevelDebug
-	case zerolog.InfoLevel:
-		return 4 // tracelog.LogLevelInfo
-	case zerolog.WarnLevel:
-		return 3 // tracelog.LogLevelWarn
-	case zerolog.ErrorLevel:
-		return 2 // tracelog.LogLevelError
-	default:
-		return 0 // tracelog.LogLevelNone
+		return zerolog.InfoLevel
 	}
 }

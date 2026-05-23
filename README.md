@@ -1,62 +1,62 @@
-# Boilerplate for GoLang appliation
+# Boilerplate for a Go application
 
-A production-ready Go backend service built with Echo framework, featuring clean architecture, comprehensive middleware, distributed tracing and health checks.
+A minimal, dependency-light starting point for a Go HTTP service. It uses only
+the standard library `net/http` for routing and middleware, so there is no web
+framework to learn or migrate away from later.
 
-This project is heavily inspired by the work of [Sriniously](https://www.youtube.com/@sriniously). Thanks for explaining _what_ you did in [Build a Production-grade Boilerplate in Go from Scratch on Youtube](https://youtu.be/E4CSP_KixPM?si=lomwyc7cmE7ADYeC)]
+Originally inspired by [Sriniously](https://www.youtube.com/@sriniously)'s
+[Build a Production-grade Boilerplate in Go from Scratch](https://youtu.be/E4CSP_KixPM?si=lomwyc7cmE7ADYeC),
+then trimmed down and moved off Echo onto the standard library.
 
-## Architecture Overview
+## What's included
 
-This backend follows clean architecture principles with clear separation of concerns:
+- **`net/http` only** — routing via the Go 1.22+ `ServeMux` method patterns
+  (e.g. `GET /status`), middleware as plain `func(http.Handler) http.Handler`.
+- **Config** — environment-based via [koanf](https://github.com/knadh/koanf),
+  with defaults and struct-tag validation.
+- **Structured logging** — [zerolog](https://github.com/rs/zerolog), console in
+  dev and JSON in production, with a request-scoped logger carrying the request ID.
+- **Middleware** — request ID, request logging, panic recovery, CORS, secure headers.
+- **Typed handlers** — a generic `handler.Handle[Req, Res]` wrapper that decodes,
+  validates, and serializes for you (see `internal/handler/example.go`).
+- **Structured errors** — `internal/errs` with field-level validation detail.
+- **API docs** — Stoplight Elements served at `/docs`.
 
-### Core Framework
-- **Echo v4**: High-performance, minimalist web framework
-- **Clean Architecture**: Handlers → Services → Repositories → Models
-- **Dependency Injection**: Constructor-based DI for testability
+### Layout
 
-### Observability
-- **Structured Logging**: JSON logs with Zerolog
-- **Request Tracing**: Distributed tracing support
-- **Health Checks**: Readiness and liveness endpoints
-- **Custom Metrics**: Business-specific monitoring
+```
+cmd/go-app-boilerplate/   entry point, wiring, graceful shutdown
+internal/
+  config/                 env config + validation
+  logger/                 zerolog setup
+  server/                 *http.Server lifecycle
+  router/                 routes + middleware chain
+  middleware/             net/http middleware + context helpers
+  handler/                handlers + response/error helpers + generic wrapper
+  errs/                   HTTP error type + constructors
+  validation/             JSON decode + validate
+static/                   docs page and example OpenAPI specs
+```
 
 ## Getting started
 
 ### Prerequisites
-- Go 1.24+
+- Go 1.22+ (developed on 1.26)
 
-### Installation
-
-1. Clone the repository:
+### Run
 
 ```shell
 git clone https://github.com/egbertp/go-app-boilerplate.git
 cd go-app-boilerplate
+cp .env.sample .env   # optional; sensible defaults are built in
+make run
 ```
 
-2. Install dependencies:
+The API is served at `http://localhost:8080`; docs at `http://localhost:8080/docs`.
 
-```shell
-go mod download
-```
+Common tasks: `make test`, `make vet`, `make build`, `make fmt`.
 
-3. Set up environment variables:
-
-```shell
-cp .env.sample .env
-# Edit apps/backend/.env with your configuration
-```
-
-4. Start the development server:
-
-```shell
-env $(grep -v '^#' .env | xargs) go run cmd/go-app-boilerplate/main.go
-```
-
-The API will be available at `http://localhost:8080`
-API documentation will be available via `http://localhost:8080/docs`
-
-
-## Testing
+## Trying it out
 
 ```shell
 curl -s http://localhost:8080/status | jq
@@ -64,17 +64,26 @@ curl -s http://localhost:8080/status | jq
 
 ```json
 {
-  "checks": {
-    "database": {
-      "response_time": "333ns",
-      "status": "healthy"
-    }
-  },
-  "environment": "local",
-  "status": "healthy",
-  "timestamp": "2026-05-04T11:13:38.675186Z"
+  "status": "ok",
+  "env": "local",
+  "uptime": "12s",
+  "time": "2026-05-23T16:30:25.24811Z"
 }
 ```
+
+The example endpoint shows decoding + validation:
+
+```shell
+curl -s -X POST http://localhost:8080/api/v1/greet -d '{"name":"Ada"}'
+# {"message":"Hello, Ada!"}
+
+curl -s -X POST http://localhost:8080/api/v1/greet -d '{"name":"A"}'
+# {"code":"BAD_REQUEST","message":"Validation failed","status":400,...
+#  "errors":[{"field":"name","error":"must be at least 2 characters"}]}
+```
+
+Delete `internal/handler/example.go` and its route in `internal/router/router.go`
+once you start building your own endpoints.
 
 
 

@@ -2,72 +2,52 @@ package main
 
 import (
 	"context"
-	"errors"
-	"net/http"
 	"os"
 	"os/signal"
+	"syscall"
 	"time"
 
 	"github.com/egbertp/go-app-boilerplate/internal/config"
-	"github.com/egbertp/go-app-boilerplate/internal/logger"
-	"github.com/egbertp/go-app-boilerplate/internal/server"
-	"github.com/egbertp/go-app-boilerplate/internal/service"
 	"github.com/egbertp/go-app-boilerplate/internal/handler"
+	"github.com/egbertp/go-app-boilerplate/internal/logger"
 	"github.com/egbertp/go-app-boilerplate/internal/router"
-
+	"github.com/egbertp/go-app-boilerplate/internal/server"
 )
 
-const DefaultContextTimeout = 30
+const shutdownTimeout = 30 * time.Second
 
 func main() {
-	cfg, err := config.LoadConfig()
+	cfg, err := config.Load()
 	if err != nil {
+		// No logger yet; fail loudly on misconfiguration.
 		panic("failed to load config: " + err.Error())
 	}
 
-	// Initialize New Relic logger service
-	loggerService := logger.NewLoggerService(cfg.Observability)
-	defer loggerService.Shutdown()
+	log := logger.New(cfg)
 
-	log := logger.NewLoggerWithService(cfg.Observability, loggerService)
+	srv := server.New(cfg, &log)
+	handlers := handler.New(srv)
+	srv.SetupHTTPServer(router.New(srv, handlers))
 
-	// Initialize server
-	srv, err := server.New(cfg, &log, loggerService)
-	if err != nil {
-		log.Fatal().Err(err).Msg("failed to initialize server")
-	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 
-	// Initialize services, and handlers
-	services, serviceErr := service.NewServices(srv)
-	if serviceErr != nil {
-		log.Fatal().Err(serviceErr).Msg("could not create services")
-	}
-	handlers := handler.NewHandlers(srv, services)
-
-	// Initialize router
-	r := router.NewRouter(srv, handlers, services)
-
-	// Setup HTTP server
-	srv.SetupHTTPServer(r)
-
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-
-	// Start server
 	go func() {
-		if err = srv.Start(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			log.Fatal().Err(err).Msg("failed to start server")
+		if err := srv.Start(); err != nil {
+			log.Fatal().Err(err).Msg("server failed")
 		}
 	}()
 
-	// Wait for interrupt signal to gracefully shutdown the server
 	<-ctx.Done()
-	ctx, cancel := context.WithTimeout(context.Background(), DefaultContextTimeout*time.Second)
+	stop() // restore default signal handling so a second signal force-quits
+	log.Info().Msg("shutting down")
 
-	if err = srv.Shutdown(ctx); err != nil {
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+	defer cancel()
+
+	if err := srv.Shutdown(shutdownCtx); err != nil {
 		log.Fatal().Err(err).Msg("server forced to shutdown")
 	}
-	stop()
-	cancel()
 
 	log.Info().Msg("server exited properly")
 }
